@@ -1,5 +1,13 @@
 # WinLogSummary
 
+![License](https://img.shields.io/github/license/svetlyobg/WinLogSummary)
+![GitHub repo size](https://img.shields.io/github/repo-size/svetlyobg/WinLogSummary)
+![GitHub top language](https://img.shields.io/github/languages/top/svetlyobg/WinLogSummary)
+![GitHub language count](https://img.shields.io/github/languages/count/svetlyobg/WinLogSummary)
+![GitHub pull requests](https://img.shields.io/github/issues-pr/svetlyobg/WinLogSummary)
+![GitHub issues](https://img.shields.io/github/issues/svetlyobg/WinLogSummary)
+![Twitter Follow](https://img.shields.io/twitter/follow/svkosev?style=social)
+
 [Български](#български) · [English](#english)
 
 ## Български
@@ -31,6 +39,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-LogSummary.ps1 -Days 7
 | `-OutDir` | `.\reports` | Къде да се запише отчетът |
 | `-Language` | `en` | `en` или `bg`: език на конзолата и начален език на отчета |
 | `-NoOpen` | | Не отваряй отчета автоматично |
+
+Съобщенията от Windows се вземат на езика от `-Language`, когато Windows го поддържа. Бутонът EN/BG в отчета не ги превежда.
 
 Събитията от Security лога се включват само при стартиране като администратор.
 
@@ -65,6 +75,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-LogSummary.ps1 -Days 7
 | `-OutDir` | `.\reports` | Where to save the report |
 | `-Language` | `en` | `en` or `bg`: console language and initial report language |
 | `-NoOpen` | | Do not open the report automatically |
+
+Windows event messages are read in the `-Language` language when Windows has it. The EN/BG switch in the report does not translate them.
 
 Security log events are included only when run as administrator.
 

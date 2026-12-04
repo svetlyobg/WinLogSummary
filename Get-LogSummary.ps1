@@ -79,6 +79,14 @@ $kinds = @(
     @('Warning', 'Предупреждение')
 )
 
+# Windows renders event messages in the thread's UI language, so match it to -Language.
+# If this is not possible, messages stay in the Windows display language.
+try {
+    Add-Type -Namespace LogSummary -Name Native -MemberDefinition '[DllImport("kernel32.dll")] public static extern ushort SetThreadUILanguage(ushort langId);'
+    [void][LogSummary.Native]::SetThreadUILanguage(@(0x0409, 0x0402)[$li])
+}
+catch { Write-Verbose "Could not set the message language: $($_.Exception.Message)" }
+
 function Read-Events([hashtable]$Filter) {
     try { Get-WinEvent -FilterHashtable $Filter }
     catch {
