@@ -1,87 +1,102 @@
 ﻿<#
 .SYNOPSIS
-  Леко обобщение на Windows логовете в един HTML отчет. Само чете, не променя нищо.
+  Lightweight summary of the Windows event logs in one HTML report. Read-only.
 .PARAMETER Days
-  Колко дни назад (по подразбиране 1).
+  How many days back (default 1).
 .PARAMETER LogName
-  Кои логове (по подразбиране System и Application).
+  Which logs (default System and Application).
 .PARAMETER OutDir
-  Къде да се запише отчетът (по подразбиране .\reports).
+  Where to save the report (default .\reports).
+.PARAMETER Language
+  en (default) or bg: console language and the initial language of the report.
+  The report also has an EN/BG switch.
 .PARAMETER NoOpen
-  Не отваряй отчета автоматично.
+  Do not open the report automatically.
 .EXAMPLE
   .\Get-LogSummary.ps1
-  .\Get-LogSummary.ps1 -Days 7
+  .\Get-LogSummary.ps1 -Days 7 -Language bg
 .NOTES
-  Събитията от Security лога се включват само ако скриптът е пуснат като администратор.
+  Security log events are included only when the script runs as administrator.
 #>
 [CmdletBinding()]
 param(
     [ValidateRange(1, 365)][int]$Days = 1,
     [string[]]$LogName = @('System', 'Application'),
     [string]$OutDir,
+    [ValidateSet('en', 'bg')][string]$Language = 'en',
     [switch]$NoOpen
 )
 $ErrorActionPreference = 'Stop'
-# В Windows PowerShell 5.1 $PSScriptRoot е празна в param(), затова се задава тук.
+$Language = $Language.ToLower()
+# $PSScriptRoot is empty inside param() in Windows PowerShell 5.1, so set it here.
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot 'reports' }
 $start = (Get-Date).AddDays(-$Days)
 
-# Обяснения за често срещани събития. Ключ: "Източник|Id". Добавяй свободно.
+# Explanations for common events. Key: "Provider|Id", value: English, Bulgarian.
 $hints = @{
-    'Microsoft-Windows-DistributedCOM|10016'                = 'Обикновено безобиден шум (права на COM компоненти).'
-    'Microsoft-Windows-Resource-Exhaustion-Detector|2004'   = 'Недостиг на виртуална памет. Виж кои програми са изброени в съобщението.'
-    'Microsoft-Windows-Kernel-Power|41'                     = 'Рестарт без нормално изключване (ток, забиване, хардуер).'
-    'EventLog|6008'                                         = 'Предишното изключване е било неочаквано.'
-    'Microsoft-Windows-WER-SystemErrorReporting|1001'       = 'Син екран (BSOD).'
-    'Microsoft-Windows-WHEA-Logger|17'                      = 'Коригирана хардуерна грешка (често PCIe).'
-    'Microsoft-Windows-WHEA-Logger|18'                      = 'Фатална хардуерна грешка.'
-    'Microsoft-Windows-WHEA-Logger|19'                      = 'Коригирана хардуерна грешка (процесор).'
-    'disk|7'                                                = 'Лош сектор на диск. Провери диска и направи архив.'
-    'disk|51'                                               = 'Грешка при страниране към диск.'
-    'disk|153'                                              = 'Дискова операция е повторена. При чести случаи провери диска и кабела.'
-    'Microsoft-Windows-Ntfs|55'                             = 'Повредена файлова система. Пусни chkdsk.'
-    'Service Control Manager|7000'                          = 'Услуга не е успяла да стартира.'
-    'Service Control Manager|7031'                          = 'Услуга е спряла неочаквано.'
-    'Service Control Manager|7034'                          = 'Услуга е спряла неочаквано.'
-    'Service Control Manager|7045'                          = 'Инсталирана е нова услуга. Провери дали я познаваш.'
-    'Application Error|1000'                                = 'Срив на приложение.'
-    'Application Hang|1002'                                 = 'Приложение е спряло да отговаря.'
-    '.NET Runtime|1022'                                     = 'Неуспешно закачане на profiler към .NET процес.'
-    '.NET Runtime|1026'                                     = 'Срив на .NET приложение (необработено изключение).'
-    'Tcpip|4231'                                            = 'Свършили са свободните временни TCP портове.'
-    'Microsoft-Windows-Eventlog|104'                        = 'Изчистен е лог. Провери кой го е направил.'
-    'Microsoft-Windows-Eventlog|1102'                       = 'Изчистен е Security логът. Провери кой го е направил.'
-    'Microsoft-Windows-Security-Auditing|4625'              = 'Неуспешен опит за вход.'
-    'Microsoft-Windows-Security-Auditing|4697'              = 'Инсталирана е нова услуга.'
-    'Microsoft-Windows-Security-Auditing|4719'              = 'Променена е одит политиката.'
-    'Microsoft-Windows-Security-Auditing|4720'              = 'Създаден е потребител.'
-    'Microsoft-Windows-Security-Auditing|4726'              = 'Изтрит е потребител.'
-    'Microsoft-Windows-Security-Auditing|4728'              = 'Добавен е член в глобална група със сигурностни права.'
-    'Microsoft-Windows-Security-Auditing|4732'              = 'Добавен е член в локална група (напр. Administrators).'
-    'Microsoft-Windows-Security-Auditing|4740'              = 'Заключен акаунт.'
+    'Microsoft-Windows-DistributedCOM|10016'                = @('Usually harmless noise (COM component permissions).', 'Обикновено безобиден шум (права на COM компоненти).')
+    'Microsoft-Windows-Resource-Exhaustion-Detector|2004'   = @('Low virtual memory. See which programs the message lists.', 'Недостиг на виртуална памет. Виж кои програми са изброени в съобщението.')
+    'Microsoft-Windows-Kernel-Power|41'                     = @('Restart without a clean shutdown (power, freeze, hardware).', 'Рестарт без нормално изключване (ток, забиване, хардуер).')
+    'EventLog|6008'                                         = @('The previous shutdown was unexpected.', 'Предишното изключване е било неочаквано.')
+    'Microsoft-Windows-WER-SystemErrorReporting|1001'       = @('Blue screen (BSOD).', 'Син екран (BSOD).')
+    'Microsoft-Windows-WHEA-Logger|17'                      = @('Corrected hardware error (often PCIe).', 'Коригирана хардуерна грешка (често PCIe).')
+    'Microsoft-Windows-WHEA-Logger|18'                      = @('Fatal hardware error.', 'Фатална хардуерна грешка.')
+    'Microsoft-Windows-WHEA-Logger|19'                      = @('Corrected hardware error (processor).', 'Коригирана хардуерна грешка (процесор).')
+    'disk|7'                                                = @('Bad disk sector. Check the disk and make a backup.', 'Лош сектор на диск. Провери диска и направи архив.')
+    'disk|51'                                               = @('Error while paging to disk.', 'Грешка при страниране към диск.')
+    'disk|153'                                              = @('A disk operation was retried. If frequent, check the disk and cable.', 'Дискова операция е повторена. При чести случаи провери диска и кабела.')
+    'Microsoft-Windows-Ntfs|55'                             = @('Corrupted file system. Run chkdsk.', 'Повредена файлова система. Пусни chkdsk.')
+    'Service Control Manager|7000'                          = @('A service failed to start.', 'Услуга не е успяла да стартира.')
+    'Service Control Manager|7031'                          = @('A service stopped unexpectedly.', 'Услуга е спряла неочаквано.')
+    'Service Control Manager|7034'                          = @('A service stopped unexpectedly.', 'Услуга е спряла неочаквано.')
+    'Service Control Manager|7045'                          = @('A new service was installed. Check that you recognise it.', 'Инсталирана е нова услуга. Провери дали я познаваш.')
+    'Application Error|1000'                                = @('Application crash.', 'Срив на приложение.')
+    'Application Hang|1002'                                 = @('An application stopped responding.', 'Приложение е спряло да отговаря.')
+    '.NET Runtime|1022'                                     = @('Failed to attach a profiler to a .NET process.', 'Неуспешно закачане на profiler към .NET процес.')
+    '.NET Runtime|1026'                                     = @('.NET application crash (unhandled exception).', 'Срив на .NET приложение (необработено изключение).')
+    'Tcpip|4231'                                            = @('No free ephemeral TCP ports left.', 'Свършили са свободните временни TCP портове.')
+    'Microsoft-Windows-Eventlog|104'                        = @('A log was cleared. Check who did it.', 'Изчистен е лог. Провери кой го е направил.')
+    'Microsoft-Windows-Eventlog|1102'                       = @('The Security log was cleared. Check who did it.', 'Изчистен е Security логът. Провери кой го е направил.')
+    'Microsoft-Windows-Security-Auditing|4625'              = @('Failed logon attempt.', 'Неуспешен опит за вход.')
+    'Microsoft-Windows-Security-Auditing|4697'              = @('A new service was installed.', 'Инсталирана е нова услуга.')
+    'Microsoft-Windows-Security-Auditing|4719'              = @('The audit policy was changed.', 'Променена е одит политиката.')
+    'Microsoft-Windows-Security-Auditing|4720'              = @('A user was created.', 'Създаден е потребител.')
+    'Microsoft-Windows-Security-Auditing|4726'              = @('A user was deleted.', 'Изтрит е потребител.')
+    'Microsoft-Windows-Security-Auditing|4728'              = @('A member was added to a security-enabled global group.', 'Добавен е член в глобална група със сигурностни права.')
+    'Microsoft-Windows-Security-Auditing|4732'              = @('A member was added to a local group (e.g. Administrators).', 'Добавен е член в локална група (напр. Administrators).')
+    'Microsoft-Windows-Security-Auditing|4740'              = @('An account was locked out.', 'Заключен акаунт.')
 }
 $noise = @('Microsoft-Windows-DistributedCOM|10016')
 
-$problems = New-Object System.Collections.Generic.List[string]
+$problems = New-Object System.Collections.Generic.List[object]
+
+# Every translatable text is a pair: English, Bulgarian.
+$li = @{ en = 0; bg = 1 }[$Language]
+$kinds = @(
+    @('Critical', 'Критично'),
+    @('Security', 'Сигурност'),
+    @('Error', 'Грешка'),
+    @('Warning', 'Предупреждение')
+)
 
 function Read-Events([hashtable]$Filter) {
     try { Get-WinEvent -FilterHashtable $Filter }
     catch {
         if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') {
-            $problems.Add("Логът '$($Filter.LogName)' не можа да се прочете: $($_.Exception.Message)")
+            $problems.Add(@("Could not read the '$($Filter.LogName)' log: $($_.Exception.Message)", "Логът '$($Filter.LogName)' не можа да се прочете: $($_.Exception.Message)"))
         }
     }
 }
 
-function ConvertTo-SummaryRow($Events, [string]$Category) {
+function ConvertTo-SummaryRow($Events, $Category) {
     $Events | Group-Object LogName, ProviderName, Id, Level | ForEach-Object {
         $sorted = @($_.Group | Sort-Object TimeCreated -Descending)
         $last = $sorted[0]
         $message = "$($last.Message)".Trim()
-        if (-not $message) { $message = '(няма описание: ' + (($last.Properties | ForEach-Object { $_.Value }) -join '; ') + ')' }
+        $details = ''
+        if (-not $message) { $details = ($last.Properties | ForEach-Object { $_.Value }) -join '; ' }
         $kind = $Category
-        if (-not $kind) { $kind = @{ 1 = 'Критично'; 2 = 'Грешка'; 3 = 'Предупреждение' }[[int]$last.Level] }
+        if ($null -eq $kind) { $kind = @{ 1 = 0; 2 = 2; 3 = 3 }[[int]$last.Level] }
         $key = "$($last.ProviderName)|$($last.Id)"
         [pscustomobject]@{
             Kind    = $kind
@@ -92,19 +107,20 @@ function ConvertTo-SummaryRow($Events, [string]$Category) {
             First   = $sorted[-1].TimeCreated
             Last    = $last.TimeCreated
             Message = $message
+            Details = $details
             Hint    = $hints[$key]
             Noise   = $noise -contains $key
         }
     }
 }
 
-Write-Host "Чета логовете (дни назад: $Days)..." -ForegroundColor Cyan
+Write-Host (@("Reading the logs (days back: $Days)...", "Чета логовете (дни назад: $Days)...")[$li]) -ForegroundColor Cyan
 $rows = @()
 foreach ($log in $LogName) {
-    $rows += @(ConvertTo-SummaryRow (Read-Events @{ LogName = $log; Level = 1, 2, 3; StartTime = $start }) '')
+    $rows += @(ConvertTo-SummaryRow (Read-Events @{ LogName = $log; Level = 1, 2, 3; StartTime = $start }) $null)
 }
 
-# Събития, важни за сигурността (повечето са "информационни" и горният филтър ги пропуска)
+# Security-relevant events (most are "information" level, so the filter above misses them)
 $security = @()
 $security += @(Read-Events @{ LogName = 'System'; ProviderName = 'Service Control Manager'; Id = 7045; StartTime = $start })
 $security += @(Read-Events @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Eventlog'; Id = 104; StartTime = $start })
@@ -113,46 +129,57 @@ if ($isAdmin) {
     $security += @(Read-Events @{ LogName = 'Security'; Id = 1102, 4625, 4697, 4719, 4720, 4726, 4728, 4732, 4740; StartTime = $start })
 }
 else {
-    $problems.Add('Security логът е пропуснат: пусни като администратор, за да бъде включен.')
+    $problems.Add(@('The Security log was skipped: run as administrator to include it.', 'Security логът е пропуснат: пусни като администратор, за да бъде включен.'))
 }
-$rows += @(ConvertTo-SummaryRow $security 'Сигурност')
+$rows += @(ConvertTo-SummaryRow $security 1)
 
-$order = @{ 'Критично' = 0; 'Сигурност' = 1; 'Грешка' = 2; 'Предупреждение' = 3 }
-$rows = @($rows | Sort-Object @{ Expression = { $order[$_.Kind] } }, @{ Expression = 'Count'; Descending = $true })
+$rows = @($rows | Sort-Object Kind, @{ Expression = 'Count'; Descending = $true })
 
 # ---------- HTML ----------
-# Текстът от логовете е чуждо съдържание: всичко минава през HtmlEncode.
+# Log text is untrusted content: everything goes through HtmlEncode.
 function Enc($value) { [System.Net.WebUtility]::HtmlEncode("$value") }
+# Both languages are written to the report; CSS shows the selected one.
+function Bi($en, $bg) { "<span class='l-en'>$(Enc $en)</span><span class='l-bg'>$(Enc $bg)</span>" }
 
-$cards = foreach ($kind in 'Критично', 'Сигурност', 'Грешка', 'Предупреждение') {
-    $sum = ($rows | Where-Object Kind -eq $kind | Measure-Object Count -Sum).Sum
-    "<label class='card k$($order[$kind])'><input type='checkbox' class='kind' value='$($order[$kind])' checked><b>$([int]$sum)</b><span>$kind</span></label>"
+$cards = foreach ($k in 0..3) {
+    $sum = ($rows | Where-Object Kind -eq $k | Measure-Object Count -Sum).Sum
+    "<label class='card k$k'><input type='checkbox' class='kind' value='$k' checked><b>$([int]$sum)</b>$(Bi $kinds[$k][0] $kinds[$k][1])</label>"
 }
 
 $body = foreach ($r in $rows) {
-    $firstLine = ($r.Message -split "`r?`n")[0]
-    if ($firstLine.Length -gt 140) { $firstLine = $firstLine.Substring(0, 140) + '…' }
-    $hint = if ($r.Hint) { "<div class='hint'>$(Enc $r.Hint)</div>" } else { '' }
+    if ($r.Message) {
+        $firstLine = ($r.Message -split "`r?`n")[0]
+        if ($firstLine.Length -gt 140) { $firstLine = $firstLine.Substring(0, 140) + '…' }
+        $summary = Enc $firstLine
+        $full = Enc $r.Message
+    }
+    else {
+        $summary = Bi '(no description)' '(няма описание)'
+        $full = Enc $r.Details
+    }
+    $hint = if ($r.Hint) { "<div class='hint'>$(Bi $r.Hint[0] $r.Hint[1])</div>" } else { '' }
     @"
-<tr data-k='$($order[$r.Kind])' data-noise='$([int]$r.Noise)'>
-<td><span class='tag k$($order[$r.Kind])'>$($r.Kind)</span></td>
+<tr data-k='$($r.Kind)' data-noise='$([int]$r.Noise)'>
+<td><span class='tag k$($r.Kind)'>$(Bi $kinds[$r.Kind][0] $kinds[$r.Kind][1])</span></td>
 <td class='num'>$($r.Count)</td>
 <td>$(Enc $r.Source)<small>$(Enc $r.Log) · ID $($r.Id)</small></td>
-<td class='time' data-sort='$($r.Last.ToString('s'))'>$($r.Last.ToString('dd.MM HH:mm'))<small>от $($r.First.ToString('dd.MM HH:mm'))</small></td>
-<td>$hint<details><summary>$(Enc $firstLine)</summary><pre>$(Enc $r.Message)</pre></details></td>
+<td class='time' data-sort='$($r.Last.ToString('s'))'>$($r.Last.ToString('dd.MM HH:mm'))<small>$(Bi 'since' 'от') $($r.First.ToString('dd.MM HH:mm'))</small></td>
+<td>$hint<details><summary>$summary</summary><pre>$full</pre></details></td>
 </tr>
 "@
 }
 
-$notes = ($problems | ForEach-Object { "<p class='note'>$(Enc $_)</p>" }) -join "`n"
-$empty = if ($rows.Count -eq 0) { "<p class='note'>Няма намерени събития за периода.</p>" } else { '' }
+$notes = ($problems | ForEach-Object { "<p class='note'>$(Bi $_[0] $_[1])</p>" }) -join "`n"
+$empty = if ($rows.Count -eq 0) { "<p class='note'>$(Bi 'No events found for the period.' 'Няма намерени събития за периода.')</p>" } else { '' }
+$from = $start.ToString('dd.MM.yyyy HH:mm')
+$to = (Get-Date).ToString('dd.MM.yyyy HH:mm')
 
 $html = @"
 <!doctype html>
-<html lang="bg"><head><meta charset="utf-8">
+<html lang="$Language"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Обобщение на логовете - $(Enc $env:COMPUTERNAME)</title>
+<title>Log summary - $(Enc $env:COMPUTERNAME)</title>
 <style>
 :root{color-scheme:light dark;--bg:#f6f7f9;--fg:#1c2128;--box:#fff;--line:#dde1e6;--dim:#667}
 @media(prefers-color-scheme:dark){:root{--bg:#15181d;--fg:#e4e7eb;--box:#1e2229;--line:#333a44;--dim:#9aa3ad}}
@@ -172,20 +199,37 @@ th{cursor:pointer;user-select:none;white-space:nowrap}
 .hint{font-weight:600;margin-bottom:2px}summary{cursor:pointer;overflow-wrap:anywhere}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:8px;border-radius:6px}
 .note{border:1px dashed var(--line);border-radius:6px;padding:8px 12px}
+html[lang=en] .l-bg,html[lang=bg] .l-en{display:none}
+.lang{float:right}.lang button{font:inherit;padding:4px 10px;border:1px solid var(--line);background:var(--box);color:var(--fg);cursor:pointer}
+.lang button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
 </style></head><body>
-<h1>Обобщение на Windows логовете</h1>
-<div class="sub">$(Enc $env:COMPUTERNAME) · от $($start.ToString('dd.MM.yyyy HH:mm')) до $((Get-Date).ToString('dd.MM.yyyy HH:mm')) · $($rows.Count) различни събития</div>
+<div class="lang"><button type="button" data-lang="en">EN</button><button type="button" data-lang="bg">BG</button></div>
+<h1>$(Bi 'Windows log summary' 'Обобщение на Windows логовете')</h1>
+<div class="sub">$(Enc $env:COMPUTERNAME) · $(Bi "from $from to $to · distinct events: $($rows.Count)" "от $from до $to · различни събития: $($rows.Count)")</div>
 <div class="cards">$($cards -join '')</div>
 $notes
-<div class="bar"><input id="q" type="search" placeholder="Търси по източник, ID или текст...">
-<label><input id="noise" type="checkbox" checked> Скрий известния шум</label><span id="shown" class="sub"></span></div>
+<div class="bar"><input id="q" type="search">
+<label><input id="noise" type="checkbox" checked> $(Bi 'Hide known noise' 'Скрий известния шум')</label><span id="shown" class="sub"></span></div>
 $empty
-<table><thead><tr><th>Вид</th><th>Брой</th><th>Източник</th><th>Последно</th><th>Съобщение (клик за целия текст)</th></tr></thead>
+<table><thead><tr><th>$(Bi 'Type' 'Вид')</th><th>$(Bi 'Count' 'Брой')</th><th>$(Bi 'Source' 'Източник')</th><th>$(Bi 'Last' 'Последно')</th><th>$(Bi 'Message (click for full text)' 'Съобщение (клик за целия текст)')</th></tr></thead>
 <tbody>
 $($body -join "`n")
 </tbody></table>
 <script>
+const computer=document.title.replace('Log summary - ','');
 const rows=[...document.querySelectorAll('tbody tr')],q=document.getElementById('q'),noise=document.getElementById('noise');
+const text={
+  en:{title:'Log summary',search:'Search by source, ID or text...',shown:(n,t)=>'Shown: '+n+' of '+t},
+  bg:{title:'Обобщение на логовете',search:'Търси по източник, ID или текст...',shown:(n,t)=>'Показани: '+n+' от '+t}
+};
+const root=document.documentElement,buttons=[...document.querySelectorAll('.lang button')];
+function setLang(lang){
+  root.lang=lang;
+  document.title=text[lang].title+' - '+computer;
+  q.placeholder=text[lang].search;
+  buttons.forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===lang));
+  filter();
+}
 function filter(){
   const on=new Set([...document.querySelectorAll('.kind:checked')].map(c=>c.value)),s=q.value.toLowerCase();
   let n=0;
@@ -193,16 +237,17 @@ function filter(){
     const ok=on.has(r.dataset.k)&&!(noise.checked&&r.dataset.noise==='1')&&r.textContent.toLowerCase().includes(s);
     r.hidden=!ok;if(ok)n++;
   }
-  document.getElementById('shown').textContent='Показани: '+n+' от '+rows.length;
+  document.getElementById('shown').textContent=text[root.lang].shown(n,rows.length);
 }
 document.addEventListener('input',filter);
 document.querySelectorAll('th').forEach((th,i)=>th.onclick=()=>{
   const dir=th.dataset.dir==='1'?-1:1;th.dataset.dir=dir;
-  const val=r=>i===0?r.dataset.k:(r.cells[i].dataset.sort||r.cells[i].textContent.trim());
+  const val=r=>i===0?r.dataset.k:i===4?r.querySelector('summary').textContent:(r.cells[i].dataset.sort||r.cells[i].textContent.trim());
   const body=document.querySelector('tbody');
-  [...rows].sort((a,b)=>dir*val(a).localeCompare(val(b),'bg',{numeric:true})).forEach(r=>body.appendChild(r));
+  [...rows].sort((a,b)=>dir*val(a).localeCompare(val(b),root.lang,{numeric:true})).forEach(r=>body.appendChild(r));
 });
-filter();
+buttons.forEach(b=>b.onclick=()=>setLang(b.dataset.lang));
+setLang(root.lang);
 </script>
 </body></html>
 "@
@@ -211,7 +256,7 @@ New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
 $file = Join-Path (Resolve-Path -LiteralPath $OutDir) "LogSummary-$(Get-Date -Format 'yyyyMMdd-HHmmss').html"
 [System.IO.File]::WriteAllText($file, $html, (New-Object System.Text.UTF8Encoding $true))
 
-$rows | Where-Object { -not $_.Noise } | Select-Object -First 10 Kind, Count, Source, Id | Format-Table -AutoSize | Out-Host
-$problems | ForEach-Object { Write-Warning $_ }
-Write-Host "Отчет: $file" -ForegroundColor Green
+$rows | Where-Object { -not $_.Noise } | Select-Object -First 10 @{ Name = @('Type', 'Вид')[$li]; Expression = { $kinds[$_.Kind][$li] } }, @{ Name = @('Count', 'Брой')[$li]; Expression = 'Count' }, @{ Name = @('Source', 'Източник')[$li]; Expression = 'Source' }, Id | Format-Table -AutoSize | Out-Host
+$problems | ForEach-Object { Write-Warning $_[$li] }
+Write-Host "$(@('Report', 'Отчет')[$li]): $file" -ForegroundColor Green
 if (-not $NoOpen) { Invoke-Item -LiteralPath $file }
