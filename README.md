@@ -19,7 +19,7 @@
 
 ```powershell
 .\Run.cmd 7                                   # последните 7 дни
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-LogSummary.ps1 -Days 7 -NoOpen
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-LogSummary.ps1 -Days 7
 ```
 
 | Параметър | По подразбиране | Описание |
@@ -52,7 +52,7 @@ Requires Windows with Windows PowerShell 5.1. Double-click `Run.cmd`, or:
 
 ```powershell
 .\Run.cmd 7                                   # last 7 days
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-LogSummary.ps1 -Days 7 -NoOpen
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-LogSummary.ps1 -Days 7
 ```
 
 | Parameter | Default | Description |
